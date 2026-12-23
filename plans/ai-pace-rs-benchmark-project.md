@@ -19,7 +19,7 @@ The user-visible proof is: `npm run dev`, then `http://localhost:3000/projects/a
 - [x] Add `content/blog/ai-pace-rs-benchmark-rust-vs-python/index.mdx` with `status: "draft"`.
 - [x] Add `docs/social/ai-pace-rs-benchmark-tweet.md` (254 characters).
 - [x] Run `npm run typecheck`, `npm run lint`, `npm run build`.
-- [ ] Verify the route at desktop and mobile widths, confirm the draft stays out of `/blog`, then commit and push only intended files.
+- [x] (2026-12-23 09:01Z) Verify the route at desktop and mobile widths, confirm the draft stays out of `/blog`, then commit and push only intended files. Evidence: 200 on `/projects/ai-pace-rs`, `/projects`, `/blog`; browser checks at 1440x900 and 390x844 with `scrollWidth === clientWidth` (no horizontal overflow); draft absent from `/blog` and from sitemap/RSS filters; commit `15aea47` pushed to `origin/main`.
 
 ## Surprises & Discoveries
 
@@ -55,7 +55,13 @@ The user-visible proof is: `npm run dev`, then `http://localhost:3000/projects/a
 
 ## Outcomes & Retrospective
 
-Pending implementation. At completion this section records the verified route response, check results, the pushed commit, and any remaining work before an ai-pace-rs production cutover (which stays out of scope; Python `ai-pace` remains the production dashboard).
+Delivered and verified on 2026-12-23. `/projects/ai-pace-rs` renders from the project collection with the exact numbers: warm `--json` 43.5 ms versus 4.76 s, warm `--once --plain --wide` 44.8 ms versus 4.80 s, 99.1% less time, about 109x faster, plus cold `--watch` 1.0 ms first frame and 5 frames in 5 s. The page states the warm-cache and single-machine caveats and keeps Python `ai-pace` as the production dashboard.
+
+`BenchmarkBars` renders a semantic table (exact ms/s values and the computed time cut) with decorative, `aria-hidden` proportional bars. It renders in the project page, the draft blog route and any MDX surface that registers it. Desktop (1440x900) and mobile (390x844) checks showed no horizontal page overflow and readable labels; `npm run typecheck`, `npm run lint` and `npm run build` all exited 0.
+
+Residual risks and gaps: the draft blog post is not listed on `/blog` and is excluded from the sitemap and RSS feeds, but Next.js still prerenders `/blog/ai-pace-rs-benchmark-rust-vs-python` as a direct URL, the same behavior every status value shares today. The homepage `NavigationTile` consumes `allProjects`, but its pre-existing `hiddenSections` set still hides the whole projects directory on the homepage, so no homepage copy was changed. The ai-pace-rs source repository is private; the page therefore cites the benchmark command, not a code link.
+
+Nothing was published from the blog pipeline and no social API was called.
 
 ## Context and Orientation
 
