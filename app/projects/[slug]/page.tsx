@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
 import { MDXRemote } from 'next-mdx-remote/rsc';
 import { EscKeyHandler } from '@/components/blog/EscKeyHandler';
 import { FramedPageLayout } from '@/components/layout/FramedPageLayout';
-import { Admonition, Terminal, Window, Key, Figure } from '@/components/mdx';
+import { Admonition, Terminal, Window, Key, Figure, BenchmarkBars } from '@/components/mdx';
 import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
 import rehypeHighlight from 'rehype-highlight';
@@ -214,6 +214,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
                 Window,
                 Key,
                 Figure,
+                BenchmarkBars,
               }}
               options={{
                 mdxOptions: {

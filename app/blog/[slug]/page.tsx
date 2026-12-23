@@ -8,7 +8,7 @@ import { ReadingProgress } from '@/components/blog/ReadingProgress';
 import { CodeCopyButton } from '@/components/blog/CodeCopyButton';
 import { EscKeyHandler } from '@/components/blog/EscKeyHandler';
 import { FramedPageLayout } from '@/components/layout/FramedPageLayout';
-import { Admonition, Terminal, Window, Key, Figure, Collapsible, PostAudio } from '@/components/mdx';
+import { Admonition, Terminal, Window, Key, Figure, Collapsible, PostAudio, BenchmarkBars } from '@/components/mdx';
 import { CodeBlock, InlineCode } from '@/components/mdx/Code';
 import { AutoPostAudio } from '@/components/blog/AutoPostAudio';
 import remarkGfm from 'remark-gfm';
@@ -198,6 +198,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                 Figure,
                 Collapsible,
                 PostAudio,
+                BenchmarkBars,
               }}
               options={{
                 mdxOptions: {

@@ -1,6 +1,6 @@
 import type { MDXComponents } from 'mdx/types';
 import { CodeBlock, InlineCode } from '@/components/mdx/Code';
-import { Admonition, Terminal, Window, Key, Figure, Collapsible, PostAudio } from '@/components/mdx';
+import { Admonition, Terminal, Window, Key, Figure, Collapsible, PostAudio, BenchmarkBars } from '@/components/mdx';
 
 /**
  * MDX Components Mapping
@@ -16,6 +16,7 @@ import { Admonition, Terminal, Window, Key, Figure, Collapsible, PostAudio } fro
  * - Window: macOS-style window for file contents
  * - Key: Keyboard key visualization
  * - Figure: Images with captions
+ * - BenchmarkBars: Rust vs Python elapsed-time comparison table
  *
  * Usage in MDX:
  * - Use fenced code blocks for syntax-highlighted code
@@ -66,6 +67,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
     Figure,
     Collapsible,
     PostAudio,
+    BenchmarkBars,
 
     ...components,
   };

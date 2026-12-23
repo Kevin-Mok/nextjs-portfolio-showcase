@@ -1,0 +1,102 @@
+---
+title: "Why a Rust Port Cut My Dashboard Frame Time by 99.1%"
+slug: "ai-pace-rs-benchmark-rust-vs-python"
+summary: "A 4.76 s Python CLI became a 43.5 ms Rust CLI with identical output. What changed, how it was measured, and why Python still runs production."
+date: "2026-12-23"
+tags: ["rust", "performance", "benchmarks", "caching", "developer-tools"]
+status: "draft"
+series: "Performance"
+---
+
+> Draft. Not published. Numbers are from a single run on 2026-12-23.
+
+`ai-pace` is a terminal dashboard that shows model quota, spend and routing state across coding harnesses. It reads SQLite history, Claude JSONL transcripts and a quota service, then prints a table, a JSON payload or a harness prompt.
+
+I ported it to Rust as `ai-pace-rs`: same CLI, same outputs, side by side with the Python binary. Warm `--json` went from **4.76 s to 43.5 ms**. That is **99.1% less wall-clock time**, about **109x** faster.
+
+This post is about the engineering, the measurement, and the parts that are still not done.
+
+## The problem was not language speed
+
+The obvious story is "Rust is faster than Python". That story is wrong for this workload.
+
+The Python dashboard re-reads its inputs on the frame path. A repaint can walk a 455 MB SQLite history, re-parse Claude transcripts, and fetch quota over the network when the snapshot is stale. Watch mode hides most of that behind caches, but a one-shot `--json` call pays the full cost, and an unlucky frame can block on I/O.
+
+A 4.8-second CLI is not slow in the abstract. It is slow because a harness prompt waits on it, retries, or times out. The fix is architectural: move fetching and cache maintenance off the path that paints.
+
+## Cache-first frames
+
+The Rust port splits the work into a refresher thread and a repaint path.
+
+The refresher fetches `quota-axi --json --max-age 30s` immediately and then every 30 seconds, drains stderr on its own thread, and hands payload, cached rows and the free-model verdict to the renderer over a channel. A failed fetch keeps the last snapshot and retries next tick.
+
+Every frame then does no network and no SQLite read:
+
+1. Drain the channel with a non-blocking receive and keep the newest payload, rows and verdict. Before the first reading, paint a short `⏳ Loading…` frame so a cold start shows something immediately.
+2. Rebuild usage from the cache with pure row reductions.
+3. Parse Claude state from cached byte offsets, reading only appended JSONL bytes.
+4. Build state in memory and render it.
+
+Three caches under `~/.cache/ai-pace-rs` make that possible:
+
+- `quota-snapshot.json` is written through a temp file plus rename, so a reader never waits on a lock.
+- `usage-cache.json` (schema 3) keeps a watermark, reconciled rows, all-time spend, and a compact binary mirror keyed by file length and mtime.
+- `claude-usage-cache.json` (schema 1) stores per-file size, mtime and byte offset, so an unchanged tree skips rewriting and a grown file is read from its last offset.
+
+Usage itself is a delta parse: rows newer than the watermark minus 15 minutes each tick, a reconcile pass for updated rows, rows older than 32 days dropped, all-time totals recounted every 24 hours. A missing, corrupt, foreign-path or older-schema cache rebuilds instead of breaking the frame.
+
+## How it was measured
+
+The benchmark runs both binaries on the same machine and refuses to pass quietly:
+
+```text
+scripts/executable_ai-pace-rs-bench --runs 10 --plain
+```
+
+It prints the load average, runs one hyperfine warmup plus ten timed runs per case, reports the median, and exits non-zero if a budget fails. The 2026-12-23 run exited 0 at load 2.68 on 12 cores with every budget green: A1 (`--json` warm p50 ≤ 60 ms), A2 (cold usage cache p50 ≤ 600 ms), A3 (`--watch` cold first frame ≤ 100 ms, at least 4 frames in 5 s, quota snapshot written), A4 (warm `--once --plain --wide` p50 ≤ 50 ms), A4F (at least 3 frames in 3 s from the debug counter) and A5 (the Cargo suite).
+
+One honesty note: both Python commands in the script write live Python state, exactly like the running dashboards. The benchmark is not read-only for Python users.
+
+## Results
+
+<BenchmarkBars
+  caption="Median elapsed time per invocation, 10 runs after 1 warmup, measured 2026-12-23 at load 2.68 on 12 cores."
+  rows={[
+    {
+      label: "--json (warm cache)",
+      rustMs: 43.5,
+      pythonMs: 4760,
+      note: "Machine-readable quota payload",
+    },
+    {
+      label: "--once --plain --wide (warm frame)",
+      rustMs: 44.8,
+      pythonMs: 4800,
+      note: "Warm frame proxy, full-width plain table",
+    },
+  ]}
+/>
+
+Warm `--json`: **43.5 ms** in Rust, **4.76 s** in Python, **99.1%** less time and about **109x** faster. Warm frame proxy: **44.8 ms** versus **4.80 s**, also **99.1%** less.
+
+Cold start in `--watch` paints its first frame in **1.0 ms**, holds **5 frames in 5 s**, and writes a quota snapshot. The loading frame exists so the terminal shows something before the first fetch lands.
+
+## Caveats
+
+- **Warm-cache comparison.** These numbers compare steady-state repaints, not first-run cost. A cold usage parse is budgeted separately (A2, 600 ms) because it is the honest worst case.
+- **One machine, one dataset.** 12 cores at load 2.68, one history database, one quota service. Absolute times will move elsewhere. The ratio is the claim, and it shrinks when history is small.
+- **Python does more work by design.** Re-reading history and fetching on the frame path is architecture, not just interpreter overhead. Python could adopt the same split; the port made the split necessary to prove.
+- **Not production.** The Rust binary is a second binary with a matching CLI. It has not soaked in daily use.
+
+## What is left before a cutover
+
+Python `ai-pace` is still the production binary. The remaining work is deliberately boring:
+
+1. Repoint fish aliases, i3 blocks, systemd units and plugins, which all still call Python.
+2. Close known behavior gaps: bare `--watch` ticks at 1 s instead of 5 s, `--export-history` lacks the 60-second fetch timeout, one warning sub-message suffix is unported, and the `--debug` detail layout has no 160-column golden case.
+3. Exercise write paths outside the sandbox. While Python runs production, `--apply`, `--revert`, `--route-opencode` and a live `--sync-if-due` refuse to run unless `AI_PACE_RS_HOME` is set, so the port cannot rewrite live harness config by accident.
+4. Soak the dashboard, then re-run the benchmark and the golden parity gate, which pins Python source hashes so the port cannot drift silently.
+
+## Takeaway
+
+The headline is a 99.1% time cut on warm `--json`. The useful part is why: cost moved off the paint path, caches became explicit, and every number sits behind a budget that fails the build. Rust helped, but the architecture is the story.
